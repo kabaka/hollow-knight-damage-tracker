@@ -409,62 +409,66 @@ export const useCombatLogController = (): CombatLogControllerValue => {
   }, [buildPersistPayload]);
 
   const schedulePersist = useCallback(() => {
-    if (!hasHydratedRef.current || typeof window === 'undefined') {
-      return;
-    }
+    function schedule() {
+      if (!hasHydratedRef.current || typeof window === 'undefined') {
+        return;
+      }
 
-    persistDirtyRef.current = true;
+      persistDirtyRef.current = true;
 
-    const scheduleIdle = () => {
-      cancelPersistRef.current?.();
-      cancelPersistRef.current = scheduleIdleTask(
-        () => {
-          cancelPersistRef.current = null;
+      const scheduleIdle = () => {
+        cancelPersistRef.current?.();
+        cancelPersistRef.current = scheduleIdleTask(
+          () => {
+            cancelPersistRef.current = null;
 
-          if (!persistDirtyRef.current) {
-            return;
-          }
-
-          const now = Date.now();
-          const lastPersist = lastPersistTimestampRef.current;
-          const hasPersistedBefore = lastPersist > 0;
-          const elapsed = hasPersistedBefore
-            ? now - lastPersist
-            : Number.POSITIVE_INFINITY;
-          if (hasPersistedBefore && elapsed < PERSIST_DEBOUNCE_MS) {
-            if (persistDebounceTimeoutRef.current === null) {
-              const delay = Math.max(0, PERSIST_DEBOUNCE_MS - elapsed);
-              persistDebounceTimeoutRef.current = window.setTimeout(() => {
-                persistDebounceTimeoutRef.current = null;
-                schedulePersist();
-              }, delay);
+            if (!persistDirtyRef.current) {
+              return;
             }
-            return;
-          }
 
-          persistNow();
-        },
-        { timeout: PERSIST_IDLE_TIMEOUT_MS },
-      );
-    };
+            const now = Date.now();
+            const lastPersist = lastPersistTimestampRef.current;
+            const hasPersistedBefore = lastPersist > 0;
+            const elapsed = hasPersistedBefore
+              ? now - lastPersist
+              : Number.POSITIVE_INFINITY;
+            if (hasPersistedBefore && elapsed < PERSIST_DEBOUNCE_MS) {
+              if (persistDebounceTimeoutRef.current === null) {
+                const delay = Math.max(0, PERSIST_DEBOUNCE_MS - elapsed);
+                persistDebounceTimeoutRef.current = window.setTimeout(() => {
+                  persistDebounceTimeoutRef.current = null;
+                  schedule();
+                }, delay);
+              }
+              return;
+            }
 
-    if (cancelPersistRef.current || persistDebounceTimeoutRef.current !== null) {
-      return;
-    }
+            persistNow();
+          },
+          { timeout: PERSIST_IDLE_TIMEOUT_MS },
+        );
+      };
 
-    const now = Date.now();
-    const lastPersist = lastPersistTimestampRef.current;
-    const hasPersistedBefore = lastPersist > 0;
-    const elapsed = hasPersistedBefore ? now - lastPersist : Number.POSITIVE_INFINITY;
-    if (!hasPersistedBefore || elapsed >= PERSIST_DEBOUNCE_MS) {
-      scheduleIdle();
-    } else {
-      const delay = Math.max(0, PERSIST_DEBOUNCE_MS - elapsed);
-      persistDebounceTimeoutRef.current = window.setTimeout(() => {
-        persistDebounceTimeoutRef.current = null;
+      if (cancelPersistRef.current || persistDebounceTimeoutRef.current !== null) {
+        return;
+      }
+
+      const now = Date.now();
+      const lastPersist = lastPersistTimestampRef.current;
+      const hasPersistedBefore = lastPersist > 0;
+      const elapsed = hasPersistedBefore ? now - lastPersist : Number.POSITIVE_INFINITY;
+      if (!hasPersistedBefore || elapsed >= PERSIST_DEBOUNCE_MS) {
         scheduleIdle();
-      }, delay);
+      } else {
+        const delay = Math.max(0, PERSIST_DEBOUNCE_MS - elapsed);
+        persistDebounceTimeoutRef.current = window.setTimeout(() => {
+          persistDebounceTimeoutRef.current = null;
+          scheduleIdle();
+        }, delay);
+      }
     }
+
+    schedule();
   }, [persistNow]);
 
   const flushPersist = useCallback(() => {
