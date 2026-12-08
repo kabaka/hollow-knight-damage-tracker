@@ -4,8 +4,8 @@ import type { useBuildConfiguration } from '../build-config/useBuildConfiguratio
 import { TargetSelector } from './TargetSelector';
 import { SequenceSelector } from './SequenceSelector';
 
-const SINGLE_TARGET_MODE = 'single-target';
-const SEQUENCE_MODE = 'sequence';
+const SINGLE_TARGET_MODE = 'single-target' as const;
+const SEQUENCE_MODE = 'sequence' as const;
 
 type EncounterMode = typeof SINGLE_TARGET_MODE | typeof SEQUENCE_MODE;
 
@@ -102,13 +102,13 @@ export const EncounterSetupPanel: FC<EncounterSetupPanelProps> = ({
     () => [
       {
         id: `${singleTargetPanelId}-tab`,
-        value: SINGLE_TARGET_MODE as EncounterMode,
+        value: SINGLE_TARGET_MODE,
         label: 'Single target',
         controls: singleTargetPanelId,
       },
       {
         id: `${sequencePanelId}-tab`,
-        value: SEQUENCE_MODE as EncounterMode,
+        value: SEQUENCE_MODE,
         label: 'Sequence run',
         controls: sequencePanelId,
       },

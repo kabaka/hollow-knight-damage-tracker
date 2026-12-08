@@ -24,7 +24,7 @@ describe('BossHealthBar', () => {
     const progressbar = screen.getByRole('progressbar', { name: 'Boss HP' });
     expect(progressbar).toHaveAttribute('aria-valuemin', '0');
     expect(progressbar).toHaveAttribute('aria-valuemax', '1000');
-    expect(progressbar).toHaveAttribute('aria-valuenow', '450');
+    expect(progressbar).toHaveValue(450);
     expect(progressbar).toHaveClass('hud-health__track');
 
     expect(within(progressbar).getAllByTestId('boss-health-marker')).toHaveLength(3);
@@ -54,7 +54,7 @@ describe('BossHealthBar', () => {
     const progressbar = screen.getByRole('progressbar', { name: 'Boss HP' });
     expect(progressbar).toHaveAttribute('aria-valuemin', '0');
     expect(progressbar).toHaveAttribute('aria-valuemax', '1000');
-    expect(progressbar).toHaveAttribute('aria-valuenow', '250');
+    expect(progressbar).toHaveValue(250);
     expect(progressbar).toHaveClass('hud-health__track', 'mobile-hud__track');
 
     expect(screen.getByText('250 / 1000')).toHaveClass('mobile-hud__value');

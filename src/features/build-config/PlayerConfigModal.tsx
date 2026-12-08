@@ -354,7 +354,7 @@ const PlayerConfigModalContent: FC = () => {
         return;
       }
 
-      let nextIndex = currentIndex;
+      let nextIndex: number;
       if (event.key === 'ArrowDown' || event.key === 'ArrowRight') {
         event.preventDefault();
         nextIndex = (currentIndex + 1) % tabOrder.length;

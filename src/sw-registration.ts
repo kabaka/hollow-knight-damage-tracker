@@ -38,7 +38,6 @@ export const subscribeToServiceWorkerEvents = (listener: Listener) => {
 };
 
 let updateCallback: ((reloadPage?: boolean) => Promise<void>) | undefined;
-type UpdateServiceWorker = (reloadPage?: boolean) => Promise<void>;
 
 export const setupServiceWorkerRegistration = () => {
   if (updateCallback) {
@@ -47,35 +46,36 @@ export const setupServiceWorkerRegistration = () => {
 
   let latestRegistration: ServiceWorkerRegistration | undefined;
 
-  const updateServiceWorker = (registerSW({
-    onRegistered(registration) {
-      latestRegistration = registration;
-      notifyListeners({ type: 'registered', registration });
-      if (import.meta.env.DEV) {
-        console.debug('[sw] registered', registration);
-      }
-    },
-    onNeedRefresh() {
-      if (import.meta.env.DEV) {
-        console.info('[sw] update available, activating new service worker');
-      }
-      updateServiceWorker().catch((error: unknown) => {
+  const updateServiceWorker =
+    registerSW({
+      onRegistered(registration) {
+        latestRegistration = registration;
+        notifyListeners({ type: 'registered', registration });
         if (import.meta.env.DEV) {
-          console.error('[sw] failed to update service worker', error);
+          console.debug('[sw] registered', registration);
         }
-      });
-      notifyListeners({ type: 'need-refresh', registration: latestRegistration });
-    },
-    onOfflineReady() {
-      notifyListeners({ type: 'offline-ready', registration: latestRegistration });
-      if (import.meta.env.DEV) {
-        console.info('[sw] app ready to work offline');
-      }
-    },
-    onRegisterError(error: unknown) {
-      console.error('[sw] registration failed', error);
-    },
-  }) ?? (async () => {})) as UpdateServiceWorker;
+      },
+      onNeedRefresh() {
+        if (import.meta.env.DEV) {
+          console.info('[sw] update available, activating new service worker');
+        }
+        updateServiceWorker().catch((error: unknown) => {
+          if (import.meta.env.DEV) {
+            console.error('[sw] failed to update service worker', error);
+          }
+        });
+        notifyListeners({ type: 'need-refresh', registration: latestRegistration });
+      },
+      onOfflineReady() {
+        notifyListeners({ type: 'offline-ready', registration: latestRegistration });
+        if (import.meta.env.DEV) {
+          console.info('[sw] app ready to work offline');
+        }
+      },
+      onRegisterError(error: unknown) {
+        console.error('[sw] registration failed', error);
+      },
+    }) ?? (async () => {});
 
   updateCallback = updateServiceWorker;
   return updateServiceWorker;
