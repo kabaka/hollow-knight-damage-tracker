@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { fixupPluginRules } from '@eslint/compat';
 import js from '@eslint/js';
 import tsPlugin from '@typescript-eslint/eslint-plugin';
 import reactPlugin from 'eslint-plugin-react';
@@ -53,9 +54,9 @@ const baseLanguageOptions = {
 
 const basePlugins = {
   ...(tsBaseConfig?.plugins ?? {}),
-  react: reactPlugin,
+  react: fixupPluginRules(reactPlugin),
   'react-hooks': reactHooksPlugin,
-  'jsx-a11y': jsxA11yPlugin,
+  'jsx-a11y': fixupPluginRules(jsxA11yPlugin),
   'react-refresh': reactRefreshPlugin,
   prettier: prettierPlugin,
 };
@@ -151,7 +152,6 @@ export default [
     plugins: {
       ...basePlugins,
       'testing-library': testingLibraryPlugin,
-      'jest-dom': jestDomPlugin,
     },
     settings: {
       'testing-library/utils-module': '@testing-library/react',
@@ -159,6 +159,17 @@ export default [
     rules: {
       ...disableTypeCheckedRules,
       ...testingLibraryReactRules,
+    },
+  },
+  {
+    // jest-dom matchers exist only in the Vitest suite; Playwright specs under
+    // tests/ use Playwright's own `expect`, whose `toHaveValue` accepts form
+    // controls only.
+    files: ['**/*.test.{ts,tsx}'],
+    plugins: {
+      'jest-dom': jestDomPlugin,
+    },
+    rules: {
       ...jestDomRecommendedRules,
     },
   },

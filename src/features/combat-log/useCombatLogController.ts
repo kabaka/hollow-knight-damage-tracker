@@ -273,7 +273,7 @@ export const useCombatLogController = (): CombatLogControllerValue => {
     }
 
     const previousCount = lastDamageCountRef.current;
-    let startIndex = previousCount;
+    let startIndex: number;
 
     if (previousCount > damageLog.length) {
       startIndex = damageLog.length;

@@ -78,9 +78,13 @@ Hollow Knight Damage Tracker is a responsive companion app for players, co-comme
 
 The project is built with Vite + React + TypeScript and uses `pnpm` for every workflow.
 
+TypeScript 7 (installed as `@typescript/native`) provides the `tsc` binary. TypeScript 7 does not ship a
+programmatic API yet, so the `typescript` package is aliased to `@typescript/typescript6`, which typescript-eslint
+uses for type-aware linting.
+
 ### Prerequisites
 
-- Node.js 18.18 or later
+- Node.js 22.22.2 or later
 - pnpm 9 or later
 
 ### Install dependencies

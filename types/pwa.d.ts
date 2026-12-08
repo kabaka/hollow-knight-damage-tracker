@@ -16,11 +16,7 @@ declare module 'vite-plugin-pwa' {
   import type { PluginOption } from 'vite';
 
   export type RuntimeCachingHandler =
-    | 'CacheFirst'
-    | 'NetworkFirst'
-    | 'NetworkOnly'
-    | 'CacheOnly'
-    | 'StaleWhileRevalidate';
+    'CacheFirst' | 'NetworkFirst' | 'NetworkOnly' | 'CacheOnly' | 'StaleWhileRevalidate';
 
   export interface RuntimeCachingEntry {
     urlPattern:
