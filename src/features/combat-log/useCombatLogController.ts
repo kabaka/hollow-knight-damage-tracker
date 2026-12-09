@@ -81,6 +81,32 @@ const createAttackDetail = (
   return segments.join(' · ');
 };
 
+const readPersistedCombatLogState = (): PersistedCombatLogState | null => {
+  if (typeof window === 'undefined') {
+    return null;
+  }
+
+  try {
+    const serialized = window.sessionStorage.getItem(STORAGE_KEY);
+    if (!serialized) {
+      return null;
+    }
+
+    const parsed = JSON.parse(serialized) as PersistedCombatLogState | null;
+    if (!parsed || parsed.version !== STORAGE_VERSION) {
+      return null;
+    }
+
+    return parsed;
+  } catch {
+    // Ignore hydration issues so the log can rebuild from fight state.
+    return null;
+  }
+};
+
+const sanitizePersistedEntries = (storedEntries: unknown): CombatLogEntry[] =>
+  Array.isArray(storedEntries) ? (storedEntries as CombatLogEntry[]) : [];
+
 export const useCombatLogController = (): CombatLogControllerValue => {
   const {
     state: { damageLog, redoStack, selectedBossId },
@@ -94,7 +120,10 @@ export const useCombatLogController = (): CombatLogControllerValue => {
     labels: sequenceLabels,
   } = useSequenceContext();
 
-  const [entries, setEntries] = useState<CombatLogEntry[]>([]);
+  const [persistedState] = useState(readPersistedCombatLogState);
+  const [entries, setEntries] = useState<CombatLogEntry[]>(() =>
+    persistedState ? sanitizePersistedEntries(persistedState.entries) : [],
+  );
   const processedEventIdsRef = useRef<Set<string>>(new Set());
   const currentFightRef = useRef<{
     startTimestamp: number | null;
@@ -116,7 +145,9 @@ export const useCombatLogController = (): CombatLogControllerValue => {
   const persistDebounceTimeoutRef = useRef<number | null>(null);
   const persistDirtyRef = useRef(false);
   const lastPersistTimestampRef = useRef(0);
-  const entriesRef = useRef<CombatLogEntry[]>([]);
+  // The log is an append-only store driven by the fight-state effect below;
+  // `entriesRef` is its source of truth and `entries` mirrors it for rendering.
+  const entriesRef = useRef<CombatLogEntry[]>(entries);
   const shouldAutoScrollRef = useRef(true);
 
   const logViewportRef = useRef<HTMLDivElement>(null);
@@ -131,15 +162,7 @@ export const useCombatLogController = (): CombatLogControllerValue => {
     }
 
     try {
-      const serialized = window.sessionStorage.getItem(STORAGE_KEY);
-      if (!serialized) {
-        hasHydratedRef.current = true;
-        return;
-      }
-
-      const parsed = JSON.parse(serialized) as PersistedCombatLogState | null;
-      if (!parsed || parsed.version !== STORAGE_VERSION) {
-        hasHydratedRef.current = true;
+      if (!persistedState) {
         return;
       }
 
@@ -151,12 +174,9 @@ export const useCombatLogController = (): CombatLogControllerValue => {
         targetHp: storedTargetHp,
         lastFightEnd,
         processedEventIds,
-      } = parsed;
+      } = persistedState;
 
-      const sanitizedEntries = Array.isArray(storedEntries) ? storedEntries : [];
-      if (sanitizedEntries.length > 0) {
-        setEntries(sanitizedEntries);
-      }
+      const sanitizedEntries = sanitizePersistedEntries(storedEntries);
 
       entryIdRef.current = Number.isFinite(entryId) ? entryId : sanitizedEntries.length;
       currentFightRef.current = {
@@ -185,7 +205,7 @@ export const useCombatLogController = (): CombatLogControllerValue => {
     } finally {
       hasHydratedRef.current = true;
     }
-  }, []);
+  }, [persistedState]);
 
   useEffect(() => {
     const nextEntries: CombatLogEntry[] = [];
@@ -352,7 +372,8 @@ export const useCombatLogController = (): CombatLogControllerValue => {
     }
 
     if (nextEntries.length > 0) {
-      setEntries((previous) => [...previous, ...nextEntries]);
+      entriesRef.current = [...entriesRef.current, ...nextEntries];
+      setEntries(entriesRef.current);
     }
 
     lastDamageCountRef.current = damageLog.length;
@@ -409,62 +430,66 @@ export const useCombatLogController = (): CombatLogControllerValue => {
   }, [buildPersistPayload]);
 
   const schedulePersist = useCallback(() => {
-    if (!hasHydratedRef.current || typeof window === 'undefined') {
-      return;
-    }
+    const schedule = () => {
+      if (!hasHydratedRef.current || typeof window === 'undefined') {
+        return;
+      }
 
-    persistDirtyRef.current = true;
+      persistDirtyRef.current = true;
 
-    const scheduleIdle = () => {
-      cancelPersistRef.current?.();
-      cancelPersistRef.current = scheduleIdleTask(
-        () => {
-          cancelPersistRef.current = null;
+      const scheduleIdle = () => {
+        cancelPersistRef.current?.();
+        cancelPersistRef.current = scheduleIdleTask(
+          () => {
+            cancelPersistRef.current = null;
 
-          if (!persistDirtyRef.current) {
-            return;
-          }
-
-          const now = Date.now();
-          const lastPersist = lastPersistTimestampRef.current;
-          const hasPersistedBefore = lastPersist > 0;
-          const elapsed = hasPersistedBefore
-            ? now - lastPersist
-            : Number.POSITIVE_INFINITY;
-          if (hasPersistedBefore && elapsed < PERSIST_DEBOUNCE_MS) {
-            if (persistDebounceTimeoutRef.current === null) {
-              const delay = Math.max(0, PERSIST_DEBOUNCE_MS - elapsed);
-              persistDebounceTimeoutRef.current = window.setTimeout(() => {
-                persistDebounceTimeoutRef.current = null;
-                schedulePersist();
-              }, delay);
+            if (!persistDirtyRef.current) {
+              return;
             }
-            return;
-          }
 
-          persistNow();
-        },
-        { timeout: PERSIST_IDLE_TIMEOUT_MS },
-      );
+            const now = Date.now();
+            const lastPersist = lastPersistTimestampRef.current;
+            const hasPersistedBefore = lastPersist > 0;
+            const elapsed = hasPersistedBefore
+              ? now - lastPersist
+              : Number.POSITIVE_INFINITY;
+            if (hasPersistedBefore && elapsed < PERSIST_DEBOUNCE_MS) {
+              if (persistDebounceTimeoutRef.current === null) {
+                const delay = Math.max(0, PERSIST_DEBOUNCE_MS - elapsed);
+                persistDebounceTimeoutRef.current = window.setTimeout(() => {
+                  persistDebounceTimeoutRef.current = null;
+                  schedule();
+                }, delay);
+              }
+              return;
+            }
+
+            persistNow();
+          },
+          { timeout: PERSIST_IDLE_TIMEOUT_MS },
+        );
+      };
+
+      if (cancelPersistRef.current || persistDebounceTimeoutRef.current !== null) {
+        return;
+      }
+
+      const now = Date.now();
+      const lastPersist = lastPersistTimestampRef.current;
+      const hasPersistedBefore = lastPersist > 0;
+      const elapsed = hasPersistedBefore ? now - lastPersist : Number.POSITIVE_INFINITY;
+      if (!hasPersistedBefore || elapsed >= PERSIST_DEBOUNCE_MS) {
+        scheduleIdle();
+      } else {
+        const delay = Math.max(0, PERSIST_DEBOUNCE_MS - elapsed);
+        persistDebounceTimeoutRef.current = window.setTimeout(() => {
+          persistDebounceTimeoutRef.current = null;
+          scheduleIdle();
+        }, delay);
+      }
     };
 
-    if (cancelPersistRef.current || persistDebounceTimeoutRef.current !== null) {
-      return;
-    }
-
-    const now = Date.now();
-    const lastPersist = lastPersistTimestampRef.current;
-    const hasPersistedBefore = lastPersist > 0;
-    const elapsed = hasPersistedBefore ? now - lastPersist : Number.POSITIVE_INFINITY;
-    if (!hasPersistedBefore || elapsed >= PERSIST_DEBOUNCE_MS) {
-      scheduleIdle();
-    } else {
-      const delay = Math.max(0, PERSIST_DEBOUNCE_MS - elapsed);
-      persistDebounceTimeoutRef.current = window.setTimeout(() => {
-        persistDebounceTimeoutRef.current = null;
-        scheduleIdle();
-      }, delay);
-    }
+    schedule();
   }, [persistNow]);
 
   const flushPersist = useCallback(() => {
@@ -485,7 +510,6 @@ export const useCombatLogController = (): CombatLogControllerValue => {
     if (!hasHydratedRef.current || typeof window === 'undefined') {
       return;
     }
-    entriesRef.current = entries;
     schedulePersist();
   }, [entries, schedulePersist]);
 
@@ -612,14 +636,15 @@ export const useCombatLogController = (): CombatLogControllerValue => {
     };
 
     const entryId = `target-${entryIdRef.current++}`;
-    setEntries([
+    entriesRef.current = [
       {
         id: entryId,
         type: 'banner',
         message: `Target: ${targetName}`,
         context: contextLabel ?? undefined,
       },
-    ]);
+    ];
+    setEntries(entriesRef.current);
   }, [
     activeSequenceId,
     selectedBossId,
