@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState, type FC } from 'react';
+import { useId, useMemo, useState, type FC } from 'react';
 
 import type { useBuildConfiguration } from '../build-config/useBuildConfiguration';
 import { CUSTOM_BOSS_ID } from '../fight-state/FightStateContext';
@@ -59,21 +59,29 @@ export const TargetSelector: FC<TargetSelectorProps> = ({
   customTargetHp,
   onCustomHpChange,
 }) => {
-  const [isOptionsOpen, setOptionsOpen] = useState(false);
+  const [isOptionsOpen, setOptionsOpen] = useState(
+    () => selectedBossId === CUSTOM_BOSS_ID,
+  );
   const [customHpDraft, setCustomHpDraft] = useState(() => customTargetHp.toString());
   const [searchQuery, setSearchQuery] = useState('');
+  const [previousSelectedBossId, setPreviousSelectedBossId] = useState(selectedBossId);
+  const [previousCustomTargetHp, setPreviousCustomTargetHp] = useState(customTargetHp);
   const headingId = useId();
   const descriptionId = useId();
 
-  useEffect(() => {
+  // Adjust local state while rendering when the relevant props change.
+  // See https://react.dev/learn/you-might-not-need-an-effect#adjusting-some-state-when-a-prop-changes
+  if (selectedBossId !== previousSelectedBossId) {
+    setPreviousSelectedBossId(selectedBossId);
     if (selectedBossId === CUSTOM_BOSS_ID) {
       setOptionsOpen(true);
     }
-  }, [selectedBossId]);
+  }
 
-  useEffect(() => {
+  if (customTargetHp !== previousCustomTargetHp) {
+    setPreviousCustomTargetHp(customTargetHp);
     setCustomHpDraft(customTargetHp.toString());
-  }, [customTargetHp]);
+  }
 
   const sortedBosses = useMemo(
     () => [...bosses].sort((first, second) => collator.compare(first.name, second.name)),
